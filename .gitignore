@@ -1,0 +1,10 @@
+# Personal runtime config, logs, and backups
+config.json
+switcher.log
+nv_modes_backup.json
+
+# Build artifacts & release archives
+*.exe
+*.zip
+bin/
+obj/
