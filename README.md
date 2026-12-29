@@ -13,7 +13,7 @@
 
 ## 快速下载使用
 
-前往右侧 **[Releases](https://github.com/2055453485-commits/DeltaForceResSwitcher/releases)** 页面下载最新版 `DeltaForceResSwitcher-v1.0.0.zip`：
+前往右侧 **[Releases](https://github.com/Ultraleox/DeltaForceResSwitcher/releases)** 页面下载最新版 `DeltaForceResSwitcher-v1.0.0.zip`：
 
 1. 将压缩包**解压到任意固定文件夹**（请勿直接在压缩包内双击运行）。
 2. 双击运行 `DeltaForceResSwitcher.exe`。
