@@ -3,7 +3,7 @@
 一个超轻量、绿色免安装的 Windows 后台小工具，专为《三角洲行动》（Delta Force）玩家打造：
 
 - **全平台自动识别**：无论从 **WeGame** 还是 **官方启动器** 启动游戏，自动检测主进程 `DeltaForceClient-Win64-Shipping.exe`。
-- **自动切换与恢复**：启动游戏时自动切换为你设定的拉伸分辨率与高刷新率；退出游戏 3 秒确认后自动恢复为正常桌面分辨率。
+- **自动切换与恢复**：启动游戏时自动切换为你设定的拉伸分辨率与高刷新率；退出游戏时自动检测窗口关闭与进程退出，约 0.5~0.8 秒内秒速恢复正常桌面分辨率。
 - **内置 N 卡常用拉伸分辨率一键写入**：支持一键将 2K（`2304×1440`、`2240×1440`、`2160×1440`、`2048×1440`）或 1080p（`1728×1080`、`1680×1080`、`1620×1080`、`1440×1080`）写入 NVIDIA 驱动缩放表（`NV_Modes`），即使高刷 DSC 显示器导致 N 卡控制面板“自定义”按钮变灰也同样可用，写入前自动备份，支持随时**一键还原**。
 - **10 秒防黑屏预览**：不知道哪个拉伸比例顺手？可在设置界面直接点击预览，自带 10 秒丝滑倒计时进度条，到期自动恢复原桌面分辨率，彻底不怕黑屏卡死。
 - **极简现代界面 + 浅/深色主题**：Win11 圆角卡片风格，支持浅色/深色一键切换、高刷缓动动画与实时拉伸比例示意图。
@@ -13,7 +13,7 @@
 
 ## 快速下载使用
 
-前往右侧 **[Releases](https://github.com/Ultraleox/DeltaForceResSwitcher/releases)** 页面下载最新版 `DeltaForceResSwitcher-v1.0.0.zip`：
+前往右侧 **[Releases](https://github.com/Ultraleox/DeltaForceResSwitcher/releases)** 页面下载最新版压缩包：
 
 1. 将压缩包**解压到任意固定文件夹**（请勿直接在压缩包内双击运行）。
 2. 双击运行 `DeltaForceResSwitcher.exe`。
@@ -69,8 +69,8 @@ build.bat
     "Height": 1440,
     "RefreshRate": 240
   },
-  "PollIntervalMs": 1500,
-  "ExitConfirmSeconds": 3,
+  "PollIntervalMs": 500,
+  "ExitConfirmSeconds": 0,
   "ShowNotifications": true
 }
 ```
