@@ -2063,7 +2063,10 @@ namespace DeltaForceResSwitcher
 
         private bool _monitoringEnabled = true;
         private bool _isInGameMode = false;
+        private bool _hasSeenGameWindow = false;
+        private DateTime? _windowClosedAt = null;
         private DateTime? _gameExitDetectedAt = null;
+        private HashSet<int> _shuttingDownPids = new HashSet<int>();
         private bool _initialized = false;
 
         public bool Initialized { get { return _initialized; } }
@@ -2112,9 +2115,12 @@ namespace DeltaForceResSwitcher
                 _config.GameResolution.Width, _config.GameResolution.Height, _config.GameResolution.RefreshRate,
                 _config.DesktopResolution.Width, _config.DesktopResolution.Height, _config.DesktopResolution.RefreshRate));
 
-            if (IsGameRunning())
+            bool hasWindow;
+            var initPids = GetGameProcessState(out hasWindow);
+            if (initPids.Count > 0)
             {
                 _isInGameMode = true;
+                _hasSeenGameWindow = hasWindow;
                 WriteLog("启动时检测到三角洲行动已在运行，立即应用游戏分辨率");
                 ApplyResolution(_config.GameResolution, "启动时检测");
             }
@@ -2122,7 +2128,7 @@ namespace DeltaForceResSwitcher
             UpdateUiState();
 
             _timer = new System.Windows.Forms.Timer();
-            _timer.Interval = Math.Max(500, _config.PollIntervalMs);
+            _timer.Interval = Math.Max(200, _config.PollIntervalMs);
             _timer.Tick += OnTimerTick;
             _timer.Start();
 
@@ -2149,8 +2155,8 @@ namespace DeltaForceResSwitcher
                     Height = cur.dmPelsHeight,
                     RefreshRate = cur.dmDisplayFrequency
                 },
-                PollIntervalMs = 1500,
-                ExitConfirmSeconds = 3,
+                PollIntervalMs = 500,
+                ExitConfirmSeconds = 0,
                 ShowNotifications = true
             };
         }
@@ -2170,8 +2176,8 @@ namespace DeltaForceResSwitcher
                     return false;
                 if (parsed.ProcessNames == null || parsed.ProcessNames.Count == 0)
                     parsed.ProcessNames = new List<string> { "DeltaForceClient-Win64-Shipping" };
-                if (parsed.PollIntervalMs < 500) parsed.PollIntervalMs = 1500;
-                if (parsed.ExitConfirmSeconds < 0) parsed.ExitConfirmSeconds = 3;
+                if (parsed.PollIntervalMs < 200) parsed.PollIntervalMs = 500;
+                if (parsed.ExitConfirmSeconds < 0) parsed.ExitConfirmSeconds = 0;
                 parsed.Configured = true;
                 cfg = parsed;
                 return true;
@@ -2369,27 +2375,80 @@ namespace DeltaForceResSwitcher
         {
             if (!_monitoringEnabled) return;
 
-            bool running = IsGameRunning();
-            if (running)
+            bool hasWindow;
+            var currentPids = GetGameProcessState(out hasWindow);
+
+            // Clean up PIDs that have finished shutting down
+            if (_shuttingDownPids.Count > 0)
+            {
+                _shuttingDownPids.RemoveWhere(pid => !currentPids.Contains(pid));
+            }
+
+            // Active PIDs exclude any old instance already shutting down
+            var activePids = new HashSet<int>();
+            foreach (int pid in currentPids)
+            {
+                if (!_shuttingDownPids.Contains(pid))
+                    activePids.Add(pid);
+            }
+
+            if (activePids.Count > 0)
             {
                 _gameExitDetectedAt = null;
                 if (!_isInGameMode)
                 {
                     _isInGameMode = true;
+                    _hasSeenGameWindow = hasWindow;
+                    _windowClosedAt = null;
                     WriteLog("检测到三角洲行动已启动，准备切换为游戏分辨率...");
                     ApplyResolution(_config.GameResolution, "游戏启动");
                     UpdateUiState();
                 }
+                else if (hasWindow)
+                {
+                    _hasSeenGameWindow = true;
+                    _windowClosedAt = null;
+                }
+                else if (_hasSeenGameWindow)
+                {
+                    // Game window closed while process is still cleaning up in background
+                    if (_windowClosedAt == null)
+                    {
+                        _windowClosedAt = DateTime.UtcNow;
+                    }
+                    else if ((DateTime.UtcNow - _windowClosedAt.Value).TotalSeconds >= 0.8)
+                    {
+                        foreach (int pid in activePids) _shuttingDownPids.Add(pid);
+                        _isInGameMode = false;
+                        _hasSeenGameWindow = false;
+                        _windowClosedAt = null;
+                        _gameExitDetectedAt = null;
+                        WriteLog("检测到三角洲窗口已关闭，立即恢复桌面分辨率...");
+                        ApplyResolution(_config.DesktopResolution, "游戏窗口关闭");
+                        UpdateUiState();
+                    }
+                }
             }
             else if (_isInGameMode)
             {
-                if (_gameExitDetectedAt == null)
+                _windowClosedAt = null;
+                if (_config.ExitConfirmSeconds <= 0.0)
+                {
+                    _isInGameMode = false;
+                    _hasSeenGameWindow = false;
+                    _gameExitDetectedAt = null;
+                    WriteLog("检测到三角洲行动已退出，立即恢复桌面分辨率...");
+                    ApplyResolution(_config.DesktopResolution, "游戏退出");
+                    UpdateUiState();
+                }
+                else if (_gameExitDetectedAt == null)
                 {
                     _gameExitDetectedAt = DateTime.UtcNow;
                 }
                 else if ((DateTime.UtcNow - _gameExitDetectedAt.Value).TotalSeconds >= _config.ExitConfirmSeconds)
                 {
                     _isInGameMode = false;
+                    _hasSeenGameWindow = false;
                     _gameExitDetectedAt = null;
                     WriteLog("检测到三角洲行动已退出，准备恢复桌面分辨率...");
                     ApplyResolution(_config.DesktopResolution, "游戏退出");
@@ -2398,8 +2457,10 @@ namespace DeltaForceResSwitcher
             }
         }
 
-        private bool IsGameRunning()
+        private HashSet<int> GetGameProcessState(out bool anyHasMainWindow)
         {
+            anyHasMainWindow = false;
+            var pids = new HashSet<int>();
             foreach (string rawName in _config.ProcessNames)
             {
                 if (string.IsNullOrWhiteSpace(rawName)) continue;
@@ -2408,11 +2469,22 @@ namespace DeltaForceResSwitcher
                     : rawName;
 
                 Process[] procs = Process.GetProcessesByName(cleanName);
-                bool found = procs.Length > 0;
-                foreach (var p in procs) p.Dispose();
-                if (found) return true;
+                foreach (var p in procs)
+                {
+                    try
+                    {
+                        pids.Add(p.Id);
+                        if (!anyHasMainWindow && p.MainWindowHandle != IntPtr.Zero)
+                            anyHasMainWindow = true;
+                    }
+                    catch { }
+                    finally
+                    {
+                        p.Dispose();
+                    }
+                }
             }
-            return false;
+            return pids;
         }
 
         private void ApplyResolution(ResolutionConfig target, string reason)
